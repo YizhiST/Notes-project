@@ -30,6 +30,10 @@ env/
 *.sqlite
 *.sqlite3
 
+# Logs
+*.log
+nohup.out
+
 # IDE
 .vscode/
 .idea/
