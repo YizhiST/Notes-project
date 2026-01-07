@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>项目列表 - 论文笔记</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app-layout">
+        <!-- 左侧边栏 -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>论文笔记</h2>
+            </div>
+
+            <nav class="folder-list">
+                <!-- Projects 入口（突出显示） -->
+                <a href="/projects" class="folder-item active">
+                    <span class="folder-icon">📂</span>
+                    <span class="folder-name">Projects</span>
+                </a>
+
+                <!-- 全部论文 -->
+                <a href="/" class="folder-item">
+                    <span class="folder-icon">📚</span>
+                    <span class="folder-name">全部论文</span>
+                </a>
+            </nav>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <div class="container">
+                <!-- 页面头部 -->
+                <header class="header">
+                    <h1>我的项目</h1>
+                    <p class="subtitle">管理你的研究项目和写作任务</p>
+                </header>
+
+                <!-- 创建新项目表单 -->
+                <div class="action-bar">
+                    <button type="button" class="btn btn-primary" onclick="toggleCreateForm()">+ 创建新项目</button>
+                </div>
+
+                <div id="create-project-form" class="project-form-card" style="display: none;">
+                    <h3>创建新项目</h3>
+                    <form action="/projects/create" method="POST">
+                        <div class="form-group">
+                            <label for="name">项目名称 *</label>
+                            <input type="text" id="name" name="name" required placeholder="例如：Memory account of spontaneous thought">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="start_date">开始日期</label>
+                                <input type="date" id="start_date" name="start_date">
+                            </div>
+                            <div class="form-group">
+                                <label for="deadline">截止日期</label>
+                                <input type="date" id="deadline" name="deadline">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="description">项目描述</label>
+                            <textarea id="description" name="description" rows="4" placeholder="项目的研究问题、目标、当前论点草案..."></textarea>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">创建项目</button>
+                            <button type="button" class="btn btn-secondary" onclick="toggleCreateForm()">取消</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- 项目列表 -->
+                <div class="project-list">
+                    {% if projects %}
+                        {% for project in projects %}
+                            <div class="project-card">
+                                <div class="project-header">
+                                    <h2 class="project-title">
+                                        <a href="/projects/{{ project.id }}">{{ project.name }}</a>
+                                    </h2>
+                                    <div class="project-dates">
+                                        {% if project.start_date %}
+                                            <span class="project-date">开始：{{ project.start_date }}</span>
+                                        {% endif %}
+                                        {% if project.deadline %}
+                                            <span class="project-deadline">截止：{{ project.deadline }}</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+
+                                {% if project.description %}
+                                    <p class="project-description">{{ project.description[:200] }}{% if project.description|length > 200 %}...{% endif %}</p>
+                                {% endif %}
+
+                                <div class="project-footer">
+                                    <span class="project-updated">更新于：{{ project.updated_at }}</span>
+                                    <div class="project-actions">
+                                        <a href="/projects/{{ project.id }}" class="btn btn-small btn-primary">进入项目</a>
+                                        <form action="/projects/{{ project.id }}/delete" method="POST" style="display:inline;"
+                                              onsubmit="return confirm('确定删除项目「{{ project.name }}」吗？\n项目内的论文不会被删除。');">
+                                            <button type="submit" class="btn btn-small btn-danger">删除</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="empty-state">
+                            <p>还没有创建项目</p>
+                            <p class="empty-hint">点击上方"创建新项目"开始你的研究写作之旅</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        function toggleCreateForm() {
+            const form = document.getElementById('create-project-form');
+            if (form.style.display === 'none') {
+                form.style.display = 'block';
+            } else {
+                form.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>

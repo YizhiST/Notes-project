@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ project.name }} - 项目详情</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app-layout">
+        <!-- 左侧边栏 -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>论文笔记</h2>
+            </div>
+
+            <nav class="folder-list">
+                <a href="/projects" class="folder-item active">
+                    <span class="folder-icon">🎯</span>
+                    <span class="folder-name">Projects</span>
+                </a>
+                <a href="/" class="folder-item">
+                    <span class="folder-icon">📚</span>
+                    <span class="folder-name">全部论文</span>
+                </a>
+            </nav>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <div class="container">
+                <header class="header">
+                    <h1>
+                        <span class="icon-editable project-icon" data-project-id="{{ project.id }}" title="点击更换图标">{{ project.icon or '🎯' }}</span>
+                        {{ project.name }}
+                    </h1>
+                    <a href="/projects" class="btn btn-secondary">← 返回项目列表</a>
+                </header>
+
+                <!-- 自动保存状态提示 -->
+                <div id="autosave-status" class="autosave-status"></div>
+
+                <!-- 项目基本信息 -->
+                <div class="collapsible-section" id="project-info-section">
+                    <div class="collapsible-header" onclick="toggleSection('project-info-section')">
+                        <h2>项目信息</h2>
+                        <span class="collapse-icon">▼</span>
+                    </div>
+                    <div class="collapsible-content">
+                        <div class="form-group">
+                            <label for="project-name">项目名称</label>
+                            <input type="text" id="project-name" value="{{ project.name }}" class="input-full autosave-field" data-field="name">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="start-date">开始日期</label>
+                                <input type="date" id="start-date" value="{{ project.start_date or '' }}" class="input-full autosave-field" data-field="start_date">
+                            </div>
+                            <div class="form-group">
+                                <label for="deadline">截止日期</label>
+                                <input type="date" id="deadline" value="{{ project.deadline or '' }}" class="input-full autosave-field" data-field="deadline">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="description">项目描述（问题、目标、论点草案）</label>
+                            <textarea id="description" rows="4" class="autosave-field" data-field="description">{{ project.description or '' }}</textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 写作区（Writing Workspace） -->
+                <div class="writing-workspace">
+                    <h2 style="margin-bottom: 20px; color: var(--primary-color);">写作区 (Writing Workspace)</h2>
+
+                    <!-- 板块1：核心观点总结 (Core Summary) -->
+                    <div class="writing-panel" id="core-summary-panel">
+                        <div class="writing-panel-header" onclick="togglePanel('core-summary-panel')">
+                            <h3>📝 核心观点总结 (Core Summary)</h3>
+                            <span class="collapse-icon">▼</span>
+                        </div>
+                        <div class="writing-panel-content">
+                            <textarea id="core-summary" rows="6" placeholder="在此总结你的核心观点、主要论述..." class="autosave-field" data-field="writing_core_summary">{{ project.writing_core_summary or '' }}</textarea>
+                        </div>
+                    </div>
+
+                    <!-- 板块2：Claims -->
+                    <div class="writing-panel" id="claims-panel">
+                        <div class="writing-panel-header" onclick="togglePanel('claims-panel')">
+                            <h3>💡 Claims</h3>
+                            <div class="panel-actions" onclick="event.stopPropagation()">
+                                <button type="button" class="btn btn-small btn-primary" onclick="addClaim()">+ 新增 Claim</button>
+                            </div>
+                        </div>
+                        <div class="writing-panel-content">
+                            <div id="claims-list" class="claims-list">
+                                <!-- Claims 将由 JS 动态渲染 -->
+                            </div>
+                            <button type="button" class="add-section-btn" onclick="addClaim()" style="margin-top: 16px;">
+                                + 新增 Claim
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 板块3：论文结构 (Outline / Paper Structure) -->
+                    <div class="writing-panel" id="outline-panel">
+                        <div class="writing-panel-header" onclick="togglePanel('outline-panel')">
+                            <h3>📋 论文结构 (Outline)</h3>
+                            <span class="collapse-icon">▼</span>
+                        </div>
+                        <div class="writing-panel-content">
+                            <div id="outline-sections" class="outline-sections">
+                                <!-- Outline sections 将由 JS 动态渲染 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 项目论文管理 -->
+                <section class="project-papers-section" style="margin-top: 40px; padding-top: 20px; border-top: 2px solid var(--border-color);">
+                    <h2>项目论文列表</h2>
+
+                    <!-- 添加论文到项目 -->
+                    <details style="margin-bottom: 20px;">
+                        <summary style="cursor: pointer; font-weight: 500; padding: 12px; background: var(--bg-color); border-radius: var(--radius-sm);">+ 添加论文到项目</summary>
+                        <form action="/projects/{{ project.id }}/papers/add" method="POST" style="margin-top: 12px; padding: 16px; background: var(--card-bg); border-radius: var(--radius-sm);">
+                            <div class="form-group">
+                                <label for="paper_id">选择论文</label>
+                                <select id="paper_id" name="paper_id" required>
+                                    <option value="">请选择...</option>
+                                    {% for paper in all_papers %}
+                                        <option value="{{ paper.id }}">{{ paper.authors|first_author }} ({{ paper.year }}) - {{ paper.title|truncate(80) }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="relevance_note">项目相关性（这篇论文对本项目有什么用？）</label>
+                                <textarea id="relevance_note" name="relevance_note" rows="3" placeholder="简要说明这篇论文对项目的价值..."></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary">添加到项目</button>
+                        </form>
+                    </details>
+
+                    <!-- 项目论文列表 -->
+                    {% if project_papers %}
+                        <div class="paper-list">
+                            {% for paper in project_papers %}
+                                <div class="paper-card">
+                                    <a href="/paper/{{ paper.id }}" class="paper-link">
+                                        <h3 class="paper-title">{{ paper.title }}</h3>
+                                        <div class="paper-meta">
+                                            <span>{{ paper.authors }}</span>
+                                            <span>{{ paper.year }}</span>
+                                            {% if paper.journal %}<span>{{ paper.journal }}</span>{% endif %}
+                                        </div>
+                                        {% if paper.relevance_note %}
+                                            <div style="margin-top: 8px; padding: 8px; background: var(--primary-light); border-radius: 4px; font-size: 13px;">
+                                                <strong>项目相关性：</strong>{{ paper.relevance_note }}
+                                            </div>
+                                        {% endif %}
+                                    </a>
+                                    <form action="/projects/{{ project.id }}/papers/{{ paper.id }}/remove" method="POST" style="margin-top: 12px;">
+                                        <button type="submit" class="btn btn-small btn-danger" onclick="return confirm('从项目中移除这篇论文？');">从项目移除</button>
+                                    </form>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="empty-state" style="padding: 40px;">
+                            <p>项目中还没有论文</p>
+                            <p style="font-size: 13px; color: var(--text-light);">点击上方添加论文到项目</p>
+                        </div>
+                    {% endif %}
+                </section>
+
+                <!-- 危险操作区 -->
+                <section class="danger-zone" style="margin-top: 40px;">
+                    <h3>危险操作</h3>
+                    <form action="/projects/{{ project.id }}/delete" method="POST" onsubmit="return confirm('确定要删除这个项目吗？此操作不可撤销！');">
+                        <button type="submit" class="btn btn-danger">删除此项目</button>
+                    </form>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Emoji 选择器弹窗 -->
+    <div id="emoji-picker-modal" class="emoji-picker-modal">
+        <div class="emoji-picker-content">
+            <div class="emoji-picker-header">
+                <span>选择项目图标</span>
+                <button type="button" class="emoji-picker-close" onclick="closeEmojiPicker()">&times;</button>
+            </div>
+            <div class="emoji-grid">
+                <span class="emoji-option">🎯</span>
+                <span class="emoji-option">📁</span>
+                <span class="emoji-option">📂</span>
+                <span class="emoji-option">📚</span>
+                <span class="emoji-option">📖</span>
+                <span class="emoji-option">📝</span>
+                <span class="emoji-option">📄</span>
+                <span class="emoji-option">🎓</span>
+                <span class="emoji-option">🔬</span>
+                <span class="emoji-option">🧪</span>
+                <span class="emoji-option">🧬</span>
+                <span class="emoji-option">🔭</span>
+                <span class="emoji-option">💡</span>
+                <span class="emoji-option">💻</span>
+                <span class="emoji-option">⚙️</span>
+                <span class="emoji-option">📊</span>
+                <span class="emoji-option">📈</span>
+                <span class="emoji-option">🗂️</span>
+                <span class="emoji-option">⭐</span>
+                <span class="emoji-option">🌟</span>
+                <span class="emoji-option">✨</span>
+                <span class="emoji-option">🔥</span>
+                <span class="emoji-option">💎</span>
+                <span class="emoji-option">🎨</span>
+                <span class="emoji-option">🧠</span>
+                <span class="emoji-option">❤️</span>
+                <span class="emoji-option">💚</span>
+                <span class="emoji-option">💙</span>
+                <span class="emoji-option">💜</span>
+                <span class="emoji-option">🧡</span>
+                <span class="emoji-option">💛</span>
+                <span class="emoji-option">🖤</span>
+            </div>
+            <div class="emoji-custom-input">
+                <input type="text" id="custom-emoji-input" placeholder="或输入自定义 emoji..." maxlength="2">
+                <button type="button" onclick="applyCustomEmoji()">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const projectId = {{ project.id }};
+        let saveTimeout = null;
+        let statusTimeout = null;
+
+        // 初始化数据
+        let claimsData = [];
+        let outlineData = [];
+
+        try {
+            claimsData = JSON.parse('{{ project.writing_claims | default("[]", true) | safe }}') || [];
+        } catch (e) {
+            claimsData = [];
+        }
+
+        try {
+            outlineData = JSON.parse('{{ project.writing_outline | default("[]", true) | safe }}') || [];
+        } catch (e) {
+            // 默认结构
+            outlineData = [
+                { id: 'intro', type: 'intro', title: 'Introduction', content: '', deletable: false },
+                { id: 'conclusion', type: 'conclusion', title: 'Conclusion', content: '', deletable: false }
+            ];
+        }
+
+        // 如果 outline 为空，初始化默认结构
+        if (outlineData.length === 0) {
+            outlineData = [
+                { id: 'intro', type: 'intro', title: 'Introduction', content: '', deletable: false },
+                { id: 'conclusion', type: 'conclusion', title: 'Conclusion', content: '', deletable: false }
+            ];
+        }
+
+        // ========== 自动保存功能 ==========
+        function showSaveStatus(status, message) {
+            const statusEl = document.getElementById('autosave-status');
+            statusEl.className = 'autosave-status visible ' + status;
+            statusEl.textContent = message;
+
+            clearTimeout(statusTimeout);
+            if (status === 'saved') {
+                statusTimeout = setTimeout(() => {
+                    statusEl.classList.remove('visible');
+                }, 2000);
+            }
+        }
+
+        function triggerAutosave() {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(doAutosave, 800);
+        }
+
+        function doAutosave() {
+            showSaveStatus('saving', '保存中...');
+
+            // 收集所有字段数据
+            const data = {};
+
+            // 基本字段
+            document.querySelectorAll('.autosave-field').forEach(el => {
+                const field = el.dataset.field;
+                if (field) {
+                    data[field] = el.value;
+                }
+            });
+
+            // Claims 和 Outline
+            data.writing_claims = claimsData;
+            data.writing_outline = outlineData;
+
+            fetch(`/api/project/${projectId}/autosave`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            })
+            .then(res => res.json())
+            .then(result => {
+                if (result.success) {
+                    showSaveStatus('saved', '已保存');
+                } else {
+                    showSaveStatus('error', '保存失败');
+                }
+            })
+            .catch(err => {
+                console.error('自动保存失败:', err);
+                showSaveStatus('error', '保存失败');
+            });
+        }
+
+        // 绑定自动保存事件
+        document.querySelectorAll('.autosave-field').forEach(el => {
+            el.addEventListener('input', triggerAutosave);
+            el.addEventListener('blur', () => {
+                clearTimeout(saveTimeout);
+                doAutosave();
+            });
+        });
+
+        // ========== 折叠功能 ==========
+        function toggleSection(sectionId) {
+            const section = document.getElementById(sectionId);
+            section.classList.toggle('collapsed');
+        }
+
+        function togglePanel(panelId) {
+            const panel = document.getElementById(panelId);
+            panel.classList.toggle('collapsed');
+        }
+
+        // ========== Claims 管理 ==========
+        function renderClaims() {
+            const container = document.getElementById('claims-list');
+            if (claimsData.length === 0) {
+                container.innerHTML = '<p style="color: var(--text-light); text-align: center; padding: 20px;">还没有添加 Claim，点击上方按钮添加</p>';
+                return;
+            }
+
+            container.innerHTML = claimsData.map((claim, index) => `
+                <div class="claim-item" id="claim-${index}">
+                    <div class="claim-header" onclick="toggleClaim(${index})">
+                        <input type="text" class="claim-name-input" value="${escapeHtml(claim.name || 'Claim ' + (index + 1))}"
+                               onclick="event.stopPropagation()"
+                               onchange="updateClaimName(${index}, this.value)"
+                               oninput="triggerAutosave()">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span class="collapse-icon">▼</span>
+                            <button type="button" class="claim-delete-btn" onclick="event.stopPropagation(); deleteClaim(${index})" title="删除">×</button>
+                        </div>
+                    </div>
+                    <div class="claim-content">
+                        <textarea rows="4" placeholder="描述这个 claim 的论证内容..."
+                                  onchange="updateClaimContent(${index}, this.value)"
+                                  oninput="triggerAutosave()">${escapeHtml(claim.content || '')}</textarea>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function addClaim() {
+            const newClaim = {
+                id: 'claim_' + Date.now(),
+                name: 'Claim ' + (claimsData.length + 1),
+                content: ''
+            };
+            claimsData.push(newClaim);
+            renderClaims();
+            triggerAutosave();
+        }
+
+        function updateClaimName(index, name) {
+            claimsData[index].name = name;
+        }
+
+        function updateClaimContent(index, content) {
+            claimsData[index].content = content;
+        }
+
+        function deleteClaim(index) {
+            if (confirm('确定删除这个 Claim 吗？')) {
+                claimsData.splice(index, 1);
+                renderClaims();
+                triggerAutosave();
+            }
+        }
+
+        function toggleClaim(index) {
+            const claimEl = document.getElementById('claim-' + index);
+            claimEl.classList.toggle('collapsed');
+        }
+
+        // ========== Outline 管理 ==========
+        function renderOutline() {
+            const container = document.getElementById('outline-sections');
+
+            // 找到 intro 和 conclusion 的位置
+            const introIndex = outlineData.findIndex(s => s.type === 'intro');
+            const conclusionIndex = outlineData.findIndex(s => s.type === 'conclusion');
+
+            let html = '';
+
+            outlineData.forEach((section, index) => {
+                const typeClass = section.type === 'intro' ? 'intro' :
+                                 section.type === 'conclusion' ? 'conclusion' : 'custom';
+                const canDelete = section.type !== 'intro' && section.type !== 'conclusion';
+                const isReadonlyTitle = section.type === 'intro' || section.type === 'conclusion';
+
+                html += `
+                    <div class="outline-section ${typeClass}" id="outline-${index}">
+                        <div class="outline-section-header" onclick="toggleOutlineSection(${index})">
+                            <input type="text" class="outline-section-title" value="${escapeHtml(section.title)}"
+                                   ${isReadonlyTitle ? 'readonly' : ''}
+                                   onclick="event.stopPropagation()"
+                                   onchange="updateOutlineTitle(${index}, this.value)"
+                                   oninput="triggerAutosave()">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span class="collapse-icon">▼</span>
+                                ${canDelete ? `<button type="button" class="claim-delete-btn" onclick="event.stopPropagation(); deleteOutlineSection(${index})" title="删除">×</button>` : ''}
+                            </div>
+                        </div>
+                        <div class="outline-section-content">
+                            <textarea rows="5" placeholder="在此撰写 ${section.title} 的内容..."
+                                      onchange="updateOutlineContent(${index}, this.value)"
+                                      oninput="triggerAutosave()">${escapeHtml(section.content || '')}</textarea>
+                        </div>
+                    </div>
+                `;
+
+                // 在 intro 之后、conclusion 之前添加 "Add Section" 按钮
+                if (section.type === 'intro' || (section.type !== 'conclusion' && index < conclusionIndex - 1)) {
+                    // 不在每个之后都加
+                }
+            });
+
+            // 找到在 conclusion 之前插入按钮的位置
+            // 在 conclusion 之前插入 "Add Section" 按钮
+            const sectionsBeforeConclusion = outlineData.filter(s => s.type !== 'conclusion');
+            const conclusionSection = outlineData.find(s => s.type === 'conclusion');
+
+            container.innerHTML = '';
+
+            outlineData.forEach((section, index) => {
+                const typeClass = section.type === 'intro' ? 'intro' :
+                                 section.type === 'conclusion' ? 'conclusion' : 'custom';
+                const canDelete = section.type !== 'intro' && section.type !== 'conclusion';
+                const isReadonlyTitle = section.type === 'intro' || section.type === 'conclusion';
+
+                // 在 conclusion 之前添加按钮
+                if (section.type === 'conclusion') {
+                    container.innerHTML += `
+                        <button type="button" class="add-section-btn" onclick="addOutlineSection()">
+                            + Add Section
+                        </button>
+                    `;
+                }
+
+                container.innerHTML += `
+                    <div class="outline-section ${typeClass}" id="outline-${index}">
+                        <div class="outline-section-header" onclick="toggleOutlineSection(${index})">
+                            <input type="text" class="outline-section-title" value="${escapeHtml(section.title)}"
+                                   ${isReadonlyTitle ? 'readonly' : ''}
+                                   onclick="event.stopPropagation()"
+                                   onchange="updateOutlineTitle(${index}, this.value)"
+                                   oninput="triggerAutosave()">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span class="collapse-icon">▼</span>
+                                ${canDelete ? `<button type="button" class="claim-delete-btn" onclick="event.stopPropagation(); deleteOutlineSection(${index})" title="删除">×</button>` : ''}
+                            </div>
+                        </div>
+                        <div class="outline-section-content">
+                            <textarea rows="5" placeholder="在此撰写 ${section.title} 的内容..."
+                                      onchange="updateOutlineContent(${index}, this.value)"
+                                      oninput="triggerAutosave()">${escapeHtml(section.content || '')}</textarea>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function addOutlineSection() {
+            // 找到 conclusion 的位置，在它之前插入
+            const conclusionIndex = outlineData.findIndex(s => s.type === 'conclusion');
+            const sectionNumber = outlineData.filter(s => s.type === 'section').length + 1;
+
+            const newSection = {
+                id: 'section_' + Date.now(),
+                type: 'section',
+                title: 'Section ' + sectionNumber,
+                content: '',
+                deletable: true
+            };
+
+            outlineData.splice(conclusionIndex, 0, newSection);
+            renderOutline();
+            triggerAutosave();
+        }
+
+        function updateOutlineTitle(index, title) {
+            outlineData[index].title = title;
+        }
+
+        function updateOutlineContent(index, content) {
+            outlineData[index].content = content;
+        }
+
+        function deleteOutlineSection(index) {
+            if (outlineData[index].type === 'intro' || outlineData[index].type === 'conclusion') {
+                alert('Introduction 和 Conclusion 不能删除');
+                return;
+            }
+            if (confirm('确定删除这个 Section 吗？')) {
+                outlineData.splice(index, 1);
+                renderOutline();
+                triggerAutosave();
+            }
+        }
+
+        function toggleOutlineSection(index) {
+            const sectionEl = document.getElementById('outline-' + index);
+            sectionEl.classList.toggle('collapsed');
+        }
+
+        // ========== Emoji 选择器 ==========
+        let currentIconElement = null;
+
+        function openEmojiPicker(element) {
+            currentIconElement = element;
+            document.getElementById('emoji-picker-modal').classList.add('active');
+        }
+
+        function closeEmojiPicker() {
+            document.getElementById('emoji-picker-modal').classList.remove('active');
+            currentIconElement = null;
+        }
+
+        document.querySelectorAll('.emoji-option').forEach(emoji => {
+            emoji.addEventListener('click', function() {
+                applyEmoji(this.textContent);
+            });
+        });
+
+        function applyCustomEmoji() {
+            const input = document.getElementById('custom-emoji-input');
+            if (input.value.trim()) {
+                applyEmoji(input.value.trim());
+                input.value = '';
+            }
+        }
+
+        function applyEmoji(emoji) {
+            if (!currentIconElement) return;
+
+            fetch(`/api/project/${projectId}/icon`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ icon: emoji })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    currentIconElement.textContent = emoji;
+                }
+                closeEmojiPicker();
+            })
+            .catch(err => {
+                console.error('更新图标失败:', err);
+                closeEmojiPicker();
+            });
+        }
+
+        // 点击项目图标打开选择器
+        document.querySelector('.project-icon').addEventListener('click', function(e) {
+            e.preventDefault();
+            openEmojiPicker(this);
+        });
+
+        // 点击弹窗外部关闭
+        document.getElementById('emoji-picker-modal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeEmojiPicker();
+            }
+        });
+
+        // ========== 工具函数 ==========
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // ========== 初始化 ==========
+        document.addEventListener('DOMContentLoaded', function() {
+            renderClaims();
+            renderOutline();
+        });
+    </script>
+</body>
+</html>

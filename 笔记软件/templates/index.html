@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>论文笔记</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app-layout">
+        <!-- 左侧边栏 -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>论文笔记</h2>
+            </div>
+
+            <!-- 侧边栏内容 -->
+            <nav class="folder-list">
+                <!-- Projects 区块标题 -->
+                <div class="sidebar-section-title">
+                    <span>Projects</span>
+                    <a href="/projects" class="sidebar-section-link" title="管理所有项目">管理</a>
+                </div>
+
+                <!-- Projects 列表 -->
+                {% for project in projects %}
+                <div class="folder-item-wrapper project-item-wrapper" data-project-id="{{ project.id }}">
+                    <a href="/projects/{{ project.id }}" class="folder-item project-item">
+                        <span class="folder-icon icon-editable" data-type="project" data-id="{{ project.id }}" title="点击更换图标">{{ project.icon or '🎯' }}</span>
+                        <span class="folder-name">{{ project.name }}</span>
+                    </a>
+                </div>
+                {% endfor %}
+                {% if not projects %}
+                <div class="sidebar-empty-hint">
+                    <a href="/projects" style="color: rgba(255,255,255,0.7); font-size: 13px;">+ 创建第一个项目</a>
+                </div>
+                {% endif %}
+
+                <hr class="sidebar-divider">
+
+                <!-- 论文分类区块标题 -->
+                <div class="sidebar-section-title">
+                    <span>论文分类</span>
+                </div>
+
+                <!-- 全部论文 -->
+                <a href="/" class="folder-item {% if not current_folder and not search_keyword %}active{% endif %}">
+                    <span class="folder-icon">📚</span>
+                    <span class="folder-name">全部论文</span>
+                </a>
+
+                <!-- 用户创建的文件夹 -->
+                {% for folder in folders %}
+                <div class="folder-item-wrapper" data-folder-id="{{ folder.id }}">
+                    <a href="/?folder={{ folder.id }}" class="folder-item {% if current_folder and current_folder.id == folder.id %}active{% endif %}">
+                        <span class="folder-icon icon-editable" data-type="folder" data-id="{{ folder.id }}" title="点击更换图标">{{ folder.icon or '📁' }}</span>
+                        <span class="folder-name">{{ folder.name }}</span>
+                    </a>
+                    <!-- 重命名表单（默认隐藏） -->
+                    <form class="folder-rename-form" action="/folder/{{ folder.id }}/rename" method="POST" style="display:none;">
+                        <input type="text" name="new_name" value="{{ folder.name }}" class="folder-rename-input" required>
+                    </form>
+                    <!-- 操作按钮 -->
+                    <div class="folder-actions">
+                        <button type="button" class="folder-action-btn folder-rename-btn" title="重命名">✏️</button>
+                        <form class="folder-delete-form" action="/folder/{{ folder.id }}/delete" method="POST"
+                              onsubmit="return confirm('删除文件夹「{{ folder.name }}」？\n文件夹内的论文会移到未分类。');">
+                            <button type="submit" class="folder-action-btn folder-delete-btn" title="删除文件夹">×</button>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </nav>
+
+            <!-- 创建新文件夹 -->
+            <form class="new-folder-form" action="/folder/create" method="POST">
+                <input type="text" name="folder_name" placeholder="新建文件夹..." required>
+                <button type="submit" title="创建">+</button>
+            </form>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <div class="container">
+                <!-- 页面头部 -->
+                <header class="header">
+                    <h1>
+                        {% if search_keyword %}
+                            搜索「{{ search_keyword }}」
+                        {% elif current_folder %}
+                            {{ current_folder.name }}
+                        {% else %}
+                            全部论文
+                        {% endif %}
+                    </h1>
+                    {% if search_keyword %}
+                        <p class="subtitle">找到 {{ papers|length }} 篇相关论文</p>
+                    {% endif %}
+                </header>
+
+                <!-- 操作栏 -->
+                <div class="action-bar">
+                    <!-- 搜索框 -->
+                    <form class="search-form" action="/" method="GET">
+                        <input
+                            type="text"
+                            name="search"
+                            placeholder="搜索标题、作者、笔记内容..."
+                            value="{{ search_keyword }}"
+                            class="search-input"
+                        >
+                        <button type="submit" class="btn btn-search">搜索</button>
+                        {% if search_keyword %}
+                            <a href="/" class="btn btn-clear">清除</a>
+                        {% endif %}
+                    </form>
+
+                    <!-- 添加论文按钮 -->
+                    <a href="/add" class="btn btn-primary">+ 添加论文</a>
+                </div>
+
+                <!-- 论文列表 -->
+                <div class="paper-list">
+                    {% if papers %}
+                        {% for paper in papers %}
+                            <div class="paper-card">
+                                <!-- 删除按钮 -->
+                                <form class="delete-form" action="/paper/{{ paper.id }}/delete" method="POST"
+                                      onsubmit="return confirm('确定删除这篇论文吗？\n\n{{ paper.title }}');">
+                                    <button type="submit" class="btn-delete" title="删除论文">×</button>
+                                </form>
+
+                                <!-- 移动到文件夹 -->
+                                <form class="move-form" action="/paper/{{ paper.id }}/move" method="POST">
+                                    <select name="folder_id" onchange="this.form.submit()" title="移动到文件夹">
+                                        <option value="">移动到...</option>
+                                        <option value="none" {% if not paper.folder_id %}selected{% endif %}>未分类</option>
+                                        {% for folder in folders %}
+                                            <option value="{{ folder.id }}" {% if paper.folder_id == folder.id %}selected{% endif %}>
+                                                {{ folder.name }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </form>
+
+                                <!-- 论文内容 -->
+                                <a href="/paper/{{ paper.id }}" class="paper-link">
+                                    <div class="paper-header">
+                                        <h2 class="paper-title">{{ paper.title or '无标题' }}</h2>
+                                        <div class="paper-rating">
+                                            {% for i in range(5) %}
+                                                {% if i < paper.importance %}
+                                                    <span class="star filled">★</span>
+                                                {% else %}
+                                                    <span class="star">☆</span>
+                                                {% endif %}
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+
+                                    <div class="paper-meta">
+                                        <span class="authors">{{ paper.authors or '未知作者' }}</span>
+                                        {% if paper.year %}
+                                            <span class="year">{{ paper.year }}</span>
+                                        {% endif %}
+                                        {% if paper.journal %}
+                                            <span class="journal">{{ paper.journal }}</span>
+                                        {% endif %}
+                                    </div>
+
+                                    <div class="paper-status">
+                                        <span class="status-badge status-{{ paper.reading_status }}">
+                                            {{ paper.reading_status }}
+                                        </span>
+                                        {% if paper.tags %}
+                                            {% for tag in paper.tags.split(',') %}
+                                                {% if tag.strip() %}
+                                                    <span class="tag">{{ tag.strip() }}</span>
+                                                {% endif %}
+                                            {% endfor %}
+                                        {% endif %}
+                                    </div>
+                                </a>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="empty-state">
+                            {% if search_keyword %}
+                                <p>没有找到匹配「{{ search_keyword }}」的论文</p>
+                                <p>试试其他关键词？</p>
+                            {% elif current_folder %}
+                                <p>这个文件夹还没有论文</p>
+                                <p>添加论文后可以移动到这里</p>
+                            {% else %}
+                                <p>还没有添加任何论文</p>
+                                <p>点击「+ 添加论文」开始你的学术笔记之旅！</p>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <!-- 页脚 -->
+                <footer class="footer">
+                    {% if papers %}
+                        <p>共 {{ papers|length }} 篇论文</p>
+                    {% endif %}
+                </footer>
+            </div>
+        </main>
+    </div>
+    <!-- Emoji 选择器弹窗 -->
+    <div id="emoji-picker-modal" class="emoji-picker-modal">
+        <div class="emoji-picker-content">
+            <div class="emoji-picker-header">
+                <span>选择图标</span>
+                <button type="button" class="emoji-picker-close" onclick="closeEmojiPicker()">&times;</button>
+            </div>
+            <div class="emoji-grid">
+                <!-- 常用 emoji -->
+                <span class="emoji-option">📁</span>
+                <span class="emoji-option">📂</span>
+                <span class="emoji-option">📚</span>
+                <span class="emoji-option">📖</span>
+                <span class="emoji-option">📝</span>
+                <span class="emoji-option">📄</span>
+                <span class="emoji-option">🎯</span>
+                <span class="emoji-option">🎓</span>
+                <span class="emoji-option">🔬</span>
+                <span class="emoji-option">🧪</span>
+                <span class="emoji-option">🧬</span>
+                <span class="emoji-option">🔭</span>
+                <span class="emoji-option">💡</span>
+                <span class="emoji-option">💻</span>
+                <span class="emoji-option">🖥️</span>
+                <span class="emoji-option">⚙️</span>
+                <span class="emoji-option">🔧</span>
+                <span class="emoji-option">📊</span>
+                <span class="emoji-option">📈</span>
+                <span class="emoji-option">📉</span>
+                <span class="emoji-option">🗂️</span>
+                <span class="emoji-option">🗃️</span>
+                <span class="emoji-option">🏠</span>
+                <span class="emoji-option">🏢</span>
+                <span class="emoji-option">⭐</span>
+                <span class="emoji-option">🌟</span>
+                <span class="emoji-option">✨</span>
+                <span class="emoji-option">🔥</span>
+                <span class="emoji-option">💎</span>
+                <span class="emoji-option">🎨</span>
+                <span class="emoji-option">🎭</span>
+                <span class="emoji-option">🎪</span>
+                <span class="emoji-option">🧠</span>
+                <span class="emoji-option">❤️</span>
+                <span class="emoji-option">💚</span>
+                <span class="emoji-option">💙</span>
+                <span class="emoji-option">💜</span>
+                <span class="emoji-option">🧡</span>
+                <span class="emoji-option">💛</span>
+                <span class="emoji-option">🖤</span>
+            </div>
+            <div class="emoji-custom-input">
+                <input type="text" id="custom-emoji-input" placeholder="或输入自定义 emoji..." maxlength="2">
+                <button type="button" onclick="applyCustomEmoji()">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // Emoji 选择器相关变量
+    let currentEditingType = null;  // 'folder' or 'project'
+    let currentEditingId = null;
+    let currentEditingElement = null;
+
+    // 打开 emoji 选择器
+    function openEmojiPicker(type, id, element) {
+        currentEditingType = type;
+        currentEditingId = id;
+        currentEditingElement = element;
+        document.getElementById('emoji-picker-modal').classList.add('active');
+    }
+
+    // 关闭 emoji 选择器
+    function closeEmojiPicker() {
+        document.getElementById('emoji-picker-modal').classList.remove('active');
+        currentEditingType = null;
+        currentEditingId = null;
+        currentEditingElement = null;
+    }
+
+    // 选择 emoji
+    document.querySelectorAll('.emoji-option').forEach(emoji => {
+        emoji.addEventListener('click', function() {
+            const selectedEmoji = this.textContent;
+            applyEmoji(selectedEmoji);
+        });
+    });
+
+    // 应用自定义 emoji
+    function applyCustomEmoji() {
+        const input = document.getElementById('custom-emoji-input');
+        const emoji = input.value.trim();
+        if (emoji) {
+            applyEmoji(emoji);
+            input.value = '';
+        }
+    }
+
+    // 应用 emoji 到对应的项目/文件夹
+    function applyEmoji(emoji) {
+        if (!currentEditingType || !currentEditingId) return;
+
+        const apiUrl = currentEditingType === 'folder'
+            ? `/api/folder/${currentEditingId}/icon`
+            : `/api/project/${currentEditingId}/icon`;
+
+        fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ icon: emoji })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success && currentEditingElement) {
+                currentEditingElement.textContent = emoji;
+            }
+            closeEmojiPicker();
+        })
+        .catch(err => {
+            console.error('更新图标失败:', err);
+            closeEmojiPicker();
+        });
+    }
+
+    // 点击可编辑图标时打开选择器
+    document.querySelectorAll('.icon-editable').forEach(icon => {
+        icon.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const type = this.dataset.type;
+            const id = this.dataset.id;
+            openEmojiPicker(type, id, this);
+        });
+    });
+
+    // 点击弹窗外部关闭
+    document.getElementById('emoji-picker-modal').addEventListener('click', function(e) {
+        if (e.target === this) {
+            closeEmojiPicker();
+        }
+    });
+
+    // 文件夹重命名功能
+    document.querySelectorAll('.folder-rename-btn').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const wrapper = this.closest('.folder-item-wrapper');
+            const folderItem = wrapper.querySelector('.folder-item');
+            const renameForm = wrapper.querySelector('.folder-rename-form');
+            const input = renameForm.querySelector('input');
+            const actions = wrapper.querySelector('.folder-actions');
+
+            // 隐藏文件夹链接和操作按钮，显示重命名表单
+            folderItem.style.display = 'none';
+            actions.style.display = 'none';
+            renameForm.style.display = 'flex';
+            input.focus();
+            input.select();
+        });
+    });
+
+    // 重命名输入框失去焦点或按回车时提交
+    document.querySelectorAll('.folder-rename-input').forEach(input => {
+        // 按回车提交
+        input.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                this.closest('form').submit();
+            }
+            // 按 ESC 取消
+            if (e.key === 'Escape') {
+                cancelRename(this);
+            }
+        });
+
+        // 失去焦点时提交（如果有改动）
+        input.addEventListener('blur', function() {
+            const form = this.closest('form');
+            const wrapper = this.closest('.folder-item-wrapper');
+            const originalName = wrapper.querySelector('.folder-name').textContent;
+
+            if (this.value.trim() && this.value !== originalName) {
+                form.submit();
+            } else {
+                cancelRename(this);
+            }
+        });
+    });
+
+    function cancelRename(input) {
+        const wrapper = input.closest('.folder-item-wrapper');
+        const folderItem = wrapper.querySelector('.folder-item');
+        const renameForm = wrapper.querySelector('.folder-rename-form');
+        const actions = wrapper.querySelector('.folder-actions');
+
+        // 恢复原来的显示
+        folderItem.style.display = 'flex';
+        actions.style.display = 'flex';
+        renameForm.style.display = 'none';
+    }
+    </script>
+</body>
+</html>

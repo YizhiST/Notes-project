@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ paper.title }} - 论文笔记</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <!-- 页面头部 -->
+        <header class="header">
+            <a href="/" class="back-link">← 返回列表</a>
+        </header>
+
+        <!-- 自动保存状态提示 -->
+        <div id="autosave-status" class="autosave-status"></div>
+
+        <!-- 论文基本信息（自动获取的，不可编辑） -->
+        <section class="paper-info">
+            <h1 class="paper-title">{{ paper.title }}</h1>
+
+            <div class="paper-meta-detail">
+                <div class="meta-row">
+                    <span class="meta-label">作者：</span>
+                    <span class="meta-value">{{ paper.authors or '未知' }}</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">年份：</span>
+                    <span class="meta-value">{{ paper.year or '未知' }}</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">期刊：</span>
+                    <span class="meta-value">{{ paper.journal or '未知' }}</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">DOI：</span>
+                    <span class="meta-value">
+                        <a href="{{ paper.url }}" target="_blank">{{ paper.doi }}</a>
+                    </span>
+                </div>
+                {% if paper.keywords %}
+                <div class="meta-row">
+                    <span class="meta-label">关键词：</span>
+                    <span class="meta-value">{{ paper.keywords }}</span>
+                </div>
+                {% endif %}
+            </div>
+
+            {% if paper.abstract %}
+            <div class="abstract-section">
+                <h3>摘要</h3>
+                <p class="abstract-text">{{ paper.abstract }}</p>
+            </div>
+            {% endif %}
+        </section>
+
+        <!-- 基本标记（可折叠） -->
+        <div class="collapsible-section" id="basic-info-section">
+            <div class="collapsible-header" onclick="toggleSection('basic-info-section')">
+                <h2>基本标记</h2>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="collapsible-content">
+                <div class="form-row">
+                    <!-- 阅读状态 -->
+                    <div class="form-group">
+                        <label>阅读状态</label>
+                        <select id="reading_status" class="select-input autosave-field" data-field="reading_status">
+                            <option value="未读" {% if paper.reading_status == '未读' %}selected{% endif %}>未读</option>
+                            <option value="在读" {% if paper.reading_status == '在读' %}selected{% endif %}>在读</option>
+                            <option value="已读" {% if paper.reading_status == '已读' %}selected{% endif %}>已读</option>
+                        </select>
+                    </div>
+
+                    <!-- 重要性评级 -->
+                    <div class="form-group">
+                        <label>重要性评级</label>
+                        <div class="star-rating" id="star-rating">
+                            {% for i in range(5, 0, -1) %}
+                                <input type="radio"
+                                       id="star{{ i }}"
+                                       name="importance"
+                                       value="{{ i }}"
+                                       {% if paper.importance == i %}checked{% endif %}
+                                       onchange="updateImportance({{ i }})">
+                                <label for="star{{ i }}" title="{{ i }}星">★</label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 标签 -->
+                <div class="form-group">
+                    <label for="tags">标签（用逗号分隔）</label>
+                    <input type="text"
+                           id="tags"
+                           value="{{ paper.tags if paper.tags else paper.keywords or '' }}"
+                           placeholder="例如：注意力, 认知控制, EEG"
+                           class="input-full autosave-field"
+                           data-field="tags">
+                    {% if paper.keywords and not paper.tags %}
+                    <p class="form-hint">已从论文关键词自动填入，你可以修改</p>
+                    {% endif %}
+                </div>
+
+                <!-- 所属项目（多行编辑器） -->
+                <div class="form-group">
+                    <label>所属项目</label>
+                    <p class="form-hint" style="margin-bottom: 12px;">将论文关联到项目，并说明它对各个项目的相关性</p>
+
+                    <div id="project-links-editor" class="project-links-editor">
+                        <!-- 项目关联行将由 JS 动态渲染 -->
+                    </div>
+
+                    <button type="button" class="add-project-link-btn" onclick="addProjectLink()">
+                        + Add Project Link
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 内容笔记（可折叠） -->
+        <div class="collapsible-section" id="content-notes-section">
+            <div class="collapsible-header" onclick="toggleSection('content-notes-section')">
+                <h2>内容笔记</h2>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="collapsible-content">
+                <div class="form-group">
+                    <label for="research_question">研究问题</label>
+                    <textarea id="research_question"
+                              class="autosave-field"
+                              data-field="research_question"
+                              placeholder="这篇论文想回答什么问题？"
+                              rows="2">{{ paper.research_question or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="methodology">研究方法</label>
+                    <textarea id="methodology"
+                              class="autosave-field"
+                              data-field="methodology"
+                              placeholder="用什么方法研究的？（实验设计、被试、材料等）"
+                              rows="3">{{ paper.methodology or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="core_excerpts">核心摘录</label>
+                    <textarea id="core_excerpts"
+                              class="autosave-field"
+                              data-field="core_excerpts"
+                              placeholder="论文中的重要段落、关键句子..."
+                              rows="4">{{ paper.core_excerpts or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="key_findings">关键发现</label>
+                    <textarea id="key_findings"
+                              class="autosave-field"
+                              data-field="key_findings"
+                              placeholder="主要的研究结论是什么？"
+                              rows="3">{{ paper.key_findings or '' }}</textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- 论证重构（可折叠） -->
+        <div class="collapsible-section argument-section" id="argument-section">
+            <div class="collapsible-header" onclick="toggleSection('argument-section')">
+                <h2>论证重构</h2>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="collapsible-content">
+                <p class="section-hint">拆解论文的论证结构，理解作者的推理过程</p>
+
+                <div class="form-group">
+                    <label for="main_claim">核心论点 (Main Claim)</label>
+                    <textarea id="main_claim"
+                              class="autosave-field"
+                              data-field="main_claim"
+                              placeholder="作者想证明什么？论文的核心主张是什么？"
+                              rows="2">{{ paper.main_claim or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="premises">前提假设 (Premises)</label>
+                    <textarea id="premises"
+                              class="autosave-field"
+                              data-field="premises"
+                              placeholder="论证基于哪些假设？哪些是作者默认成立的？"
+                              rows="3">{{ paper.premises or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="evidence">支撑证据 (Evidence)</label>
+                    <textarea id="evidence"
+                              class="autosave-field"
+                              data-field="evidence"
+                              placeholder="用什么数据/实验结果来支持论点？"
+                              rows="3">{{ paper.evidence or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="reasoning">推理逻辑 (Reasoning)</label>
+                    <textarea id="reasoning"
+                              class="autosave-field"
+                              data-field="reasoning"
+                              placeholder="从证据到结论的逻辑推理过程是什么？"
+                              rows="3">{{ paper.reasoning or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="limitations">局限与漏洞 (Limitations)</label>
+                    <textarea id="limitations"
+                              class="autosave-field"
+                              data-field="limitations"
+                              placeholder="论证有什么弱点？逻辑上有漏洞吗？样本有限制吗？"
+                              rows="3">{{ paper.limitations or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="alternative_explanations">替代解释 (Alternative Explanations)</label>
+                    <textarea id="alternative_explanations"
+                              class="autosave-field"
+                              data-field="alternative_explanations"
+                              placeholder="同样的证据还能支持什么别的结论？有其他可能的解释吗？"
+                              rows="3">{{ paper.alternative_explanations or '' }}</textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- 我的思考（可折叠） -->
+        <div class="collapsible-section" id="thinking-section">
+            <div class="collapsible-header" onclick="toggleSection('thinking-section')">
+                <h2>我的思考</h2>
+                <span class="collapse-icon">▼</span>
+            </div>
+            <div class="collapsible-content">
+                <div class="form-group">
+                    <label for="insights">对我的启发</label>
+                    <textarea id="insights"
+                              class="autosave-field"
+                              data-field="insights"
+                              placeholder="这篇论文对我的研究/学习有什么帮助？给我什么灵感？"
+                              rows="3">{{ paper.insights or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="questions">疑问与批判</label>
+                    <textarea id="questions"
+                              class="autosave-field"
+                              data-field="questions"
+                              placeholder="我对这篇论文有什么疑问？有什么批判性的思考？"
+                              rows="3">{{ paper.questions or '' }}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="related_papers">关联论文</label>
+                    <textarea id="related_papers"
+                              class="autosave-field"
+                              data-field="related_papers"
+                              placeholder="和哪些论文有关系？（支持、反驳、延续...）"
+                              rows="2">{{ paper.related_papers or '' }}</textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- 删除论文 -->
+        <section class="danger-zone">
+            <h3>危险操作</h3>
+            <form action="/paper/{{ paper.id }}/delete"
+                  method="POST"
+                  onsubmit="return confirm('确定要删除这篇论文吗？此操作不可撤销！');">
+                <button type="submit" class="btn btn-danger">删除这篇论文</button>
+            </form>
+        </section>
+
+        <!-- 元信息 -->
+        <footer class="paper-footer">
+            <p>添加时间：{{ paper.created_at }}</p>
+            <p>最后更新：{{ paper.updated_at }}</p>
+        </footer>
+    </div>
+
+    <script>
+        const paperId = {{ paper.id }};
+        let saveTimeout = null;
+        let statusTimeout = null;
+        let currentImportance = {{ paper.importance or 0 }};
+
+        // 所有可用项目
+        const allProjects = [
+            {% for project in all_projects %}
+            { id: {{ project.id }}, name: "{{ project.name }}" }{% if not loop.last %},{% endif %}
+            {% endfor %}
+        ];
+
+        // 当前论文关联的项目
+        let paperProjects = [
+            {% for pp in paper_projects %}
+            { project_id: {{ pp.id }}, relevance_note: "{{ pp.relevance_note or '' | e }}" }{% if not loop.last %},{% endif %}
+            {% endfor %}
+        ];
+
+        // ========== 自动保存功能 ==========
+        function showSaveStatus(status, message) {
+            const statusEl = document.getElementById('autosave-status');
+            statusEl.className = 'autosave-status visible ' + status;
+            statusEl.textContent = message;
+
+            clearTimeout(statusTimeout);
+            if (status === 'saved') {
+                statusTimeout = setTimeout(() => {
+                    statusEl.classList.remove('visible');
+                }, 2000);
+            }
+        }
+
+        function triggerAutosave() {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(doAutosave, 800);
+        }
+
+        function doAutosave() {
+            showSaveStatus('saving', '保存中...');
+
+            // 收集所有字段数据
+            const data = {
+                importance: currentImportance
+            };
+
+            document.querySelectorAll('.autosave-field').forEach(el => {
+                const field = el.dataset.field;
+                if (field) {
+                    data[field] = el.value;
+                }
+            });
+
+            fetch(`/api/paper/${paperId}/autosave`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            })
+            .then(res => res.json())
+            .then(result => {
+                if (result.success) {
+                    showSaveStatus('saved', '已保存');
+                } else {
+                    showSaveStatus('error', '保存失败');
+                }
+            })
+            .catch(err => {
+                console.error('自动保存失败:', err);
+                showSaveStatus('error', '保存失败');
+            });
+        }
+
+        // 保存项目关联
+        function saveProjectLinks() {
+            showSaveStatus('saving', '保存中...');
+
+            fetch(`/api/paper/${paperId}/projects`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ projects: paperProjects })
+            })
+            .then(res => res.json())
+            .then(result => {
+                if (result.success) {
+                    showSaveStatus('saved', '已保存');
+                } else {
+                    showSaveStatus('error', '保存失败');
+                }
+            })
+            .catch(err => {
+                console.error('保存项目关联失败:', err);
+                showSaveStatus('error', '保存失败');
+            });
+        }
+
+        // 绑定自动保存事件
+        document.querySelectorAll('.autosave-field').forEach(el => {
+            el.addEventListener('input', triggerAutosave);
+            el.addEventListener('change', triggerAutosave);
+            el.addEventListener('blur', () => {
+                clearTimeout(saveTimeout);
+                doAutosave();
+            });
+        });
+
+        // 重要性评级更新
+        function updateImportance(value) {
+            currentImportance = value;
+            triggerAutosave();
+        }
+
+        // ========== 折叠功能 ==========
+        function toggleSection(sectionId) {
+            const section = document.getElementById(sectionId);
+            section.classList.toggle('collapsed');
+        }
+
+        // ========== 项目关联编辑器 ==========
+        function renderProjectLinks() {
+            const container = document.getElementById('project-links-editor');
+
+            if (paperProjects.length === 0) {
+                container.innerHTML = '<p style="color: var(--text-light); padding: 12px; text-align: center;">暂未关联任何项目</p>';
+                return;
+            }
+
+            container.innerHTML = paperProjects.map((pp, index) => {
+                const selectedProject = allProjects.find(p => p.id === pp.project_id);
+                const options = allProjects.map(p =>
+                    `<option value="${p.id}" ${p.id === pp.project_id ? 'selected' : ''}>${p.name}</option>`
+                ).join('');
+
+                return `
+                    <div class="project-link-row" data-index="${index}">
+                        <select onchange="updateProjectLinkProject(${index}, this.value)">
+                            <option value="">选择项目...</option>
+                            ${options}
+                        </select>
+                        <textarea placeholder="项目相关性：这篇论文对该项目有什么用？"
+                                  onchange="updateProjectLinkNote(${index}, this.value)"
+                                  oninput="triggerProjectSave()">${pp.relevance_note || ''}</textarea>
+                        <button type="button" class="remove-btn" onclick="removeProjectLink(${index})" title="移除">×</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        let projectSaveTimeout = null;
+
+        function triggerProjectSave() {
+            clearTimeout(projectSaveTimeout);
+            projectSaveTimeout = setTimeout(saveProjectLinks, 800);
+        }
+
+        function addProjectLink() {
+            // 检查是否有可添加的项目
+            const usedProjectIds = paperProjects.map(pp => pp.project_id);
+            const availableProjects = allProjects.filter(p => !usedProjectIds.includes(p.id));
+
+            if (availableProjects.length === 0 && allProjects.length > 0) {
+                alert('所有项目都已关联');
+                return;
+            }
+
+            if (allProjects.length === 0) {
+                alert('还没有创建任何项目，请先创建项目');
+                return;
+            }
+
+            // 添加新的空行
+            paperProjects.push({ project_id: null, relevance_note: '' });
+            renderProjectLinks();
+        }
+
+        function updateProjectLinkProject(index, projectId) {
+            const pid = parseInt(projectId);
+
+            // 检查是否重复
+            if (pid && paperProjects.some((pp, i) => i !== index && pp.project_id === pid)) {
+                alert('该项目已关联，请选择其他项目');
+                renderProjectLinks();
+                return;
+            }
+
+            paperProjects[index].project_id = pid || null;
+            triggerProjectSave();
+        }
+
+        function updateProjectLinkNote(index, note) {
+            paperProjects[index].relevance_note = note;
+        }
+
+        function removeProjectLink(index) {
+            if (confirm('确定移除这个项目关联吗？')) {
+                paperProjects.splice(index, 1);
+                renderProjectLinks();
+                saveProjectLinks();
+            }
+        }
+
+        // ========== 初始化 ==========
+        document.addEventListener('DOMContentLoaded', function() {
+            renderProjectLinks();
+        });
+    </script>
+</body>
+</html>
